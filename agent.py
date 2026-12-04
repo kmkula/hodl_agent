@@ -24,6 +24,7 @@ MAX_TURNS = 16
 MAX_TOOL_CALLS = 40
 MAX_SERP_PER_RUN = 8
 MAX_SERP_PER_PLAN = 20
+MAX_SECONDS = 180          # wall clock per run: stop before the browser or the proxy gives up
 
 SYSTEM = """You are AllIn, a trip planner for people with a hard, all-in budget. The trip request (home airport, destination, dates, travelers, budget, pace, spending style) was validated by the app and is bound to every tool; you cannot change it.
 
@@ -432,6 +433,9 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str) -> dict:
     calls, final, t0 = 0, "", time.time()
     published, nudges = False, 0
     for _ in range(MAX_TURNS):
+        if time.time() - t0 > MAX_SECONDS:
+            final = final or "Stopped: time limit reached."
+            break
         resp = client.responses.create(model=llm.AGENT_MODEL, input=messages, tools=TOOLS, store=False,
                                        include=["reasoning.encrypted_content"], max_output_tokens=12000,
                                        **llm.reasoning(llm.AGENT_EFFORT))

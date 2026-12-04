@@ -281,7 +281,10 @@ def find(city: str, country: str, fallback_center: tuple[float, float], reg: lin
         rec["map_link_id"] = reg.add(links.osm_point(l["lat"], l["lon"]), f"{l['name'][:50]} on the map")
         rec["info_link_id"] = (reg.add(l["url"], f"{l['name'][:50]} (official site)", official=True)
                                if l["url"] else None) or reg.add(links.wikivoyage(l["page"]), f"Wikivoyage: {l['page']}")
-        (acts if l["kind"] in ("see", "do") else eats).append(rec)
+        if l["kind"] in ("see", "do"):
+            acts.append(rec)
+        elif l["kind"] == "eat":          # "drink" listings are bars/clubs: not dinner spots
+            eats.append(rec)
     # notable first: has Wikidata item, has hours, longer description
     acts.sort(key=lambda a: (not a["wikidata"], not a["hours"], -len(a["content"])))
     for i, a in enumerate(acts):
