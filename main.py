@@ -1,11 +1,14 @@
 """FastAPI app: serves the page, suggests destinations for a vibe, runs and refines the planning agent."""
+import asyncio
+import json
 import os
 import time
 from collections import defaultdict, deque
 
 import openai
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -28,6 +31,7 @@ _demo_runs: dict[str, deque] = defaultdict(deque)
 _live_runs: deque = deque()
 _runs: dict[str, deque] = defaultdict(deque)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")    # vendored Leaflet + QR code libraries
 
 
 def client():
@@ -180,25 +184,88 @@ def _public(res: dict, plan_id: str) -> dict:
             "serp_calls": res["serp_calls"]}
 
 
-@app.post("/api/plan")
-async def plan(body: TripIn, request: Request):
+def _plan_ctx(body: TripIn, request: Request) -> agent.RunContext:
+    """Validation and rate limits run before anything is spent, for both the plain and the streaming endpoint."""
     trip = validate.trip(body.model_dump(by_alias=True))
     prices = "live" if body.prices == "live" and serp.live_available() else "demo"
     _check_access(request, body.access_code, live=prices == "live")
-    ctx = agent.RunContext(trip, prices=prices)
-    # load the destination guide first (free, cached): no sights = no plan, so stop before any paid search
+    return agent.RunContext(trip, prices=prices)
+
+
+def _plan_run(ctx: agent.RunContext, progress=None) -> dict:
+    """Blocking: load the guide (free, cached; no sights = no plan, so stop before any paid search), then run the agent."""
+    if progress:
+        progress({"type": "tool_start", "tool": "load_guide"})
     try:
-        await run_in_threadpool(agent._ensure_guide, ctx)
+        agent._ensure_guide(ctx)
     except ValueError as e:
         raise validate.InvalidTrip([f"Destination: {str(e).split(' Tell the traveler')[0].split(' Without a guide')[0]}"])
     if not ctx.guide["activities"]:
         raise validate.InvalidTrip([f"Destination: no sights with locations found in the Wikivoyage guide for "
-                                    f"{trip['destination']['city']}. Try a nearby larger city."])
+                                    f"{ctx.trip['destination']['city']}. Try a nearby larger city."])
+    if progress:
+        progress({"type": "tool", "tool": "load_guide", "ok": True, "ms": 0,
+                  "note": f"{ctx.guide.get('title') or 'City'} guide loaded"})
     try:
-        res = await run_in_threadpool(agent.run, client(), ctx)
+        res = agent.run(client(), ctx, progress=progress)
     except openai.OpenAIError as e:
         raise HTTPException(502, f"model API error: {type(e).__name__}")
     return _public(res, db.save_plan(ctx.state()))
+
+
+@app.post("/api/plan")
+async def plan(body: TripIn, request: Request):
+    ctx = _plan_ctx(body, request)
+    return await run_in_threadpool(_plan_run, ctx)
+
+
+def _stream(work) -> StreamingResponse:
+    """Run work(progress) in a thread and stream its progress as NDJSON lines, then one "result" or "error" line.
+    Each line is a JSON object; the page reads them as they arrive to drive the live departures board."""
+    loop = asyncio.get_running_loop()
+    q: asyncio.Queue = asyncio.Queue()
+
+    def progress(ev: dict):
+        loop.call_soon_threadsafe(q.put_nowait, ev)
+
+    def job():
+        try:
+            return {"type": "result", "data": work(progress)}
+        except validate.InvalidTrip as e:
+            return {"type": "error", "status": 422, "detail": "Please fix the trip details.", "errors": e.errors}
+        except HTTPException as e:
+            return {"type": "error", "status": e.status_code, "detail": e.detail}
+        except Exception as e:
+            print(f"unhandled {type(e).__name__}: {net.redact(e)[:300]}", flush=True)
+            return {"type": "error", "status": 500, "detail": "Something went wrong on the server. Please try again."}
+
+    async def gen():
+        task = asyncio.ensure_future(run_in_threadpool(job))
+        while True:
+            getter = asyncio.ensure_future(q.get())
+            done, _ = await asyncio.wait({getter, task}, timeout=10, return_when=asyncio.FIRST_COMPLETED)
+            if getter in done:
+                yield json.dumps(getter.result(), default=str) + "\n"
+                continue
+            getter.cancel()
+            if getter.done() and not getter.cancelled():
+                yield json.dumps(getter.result(), default=str) + "\n"
+            if task in done:
+                while not q.empty():
+                    yield json.dumps(q.get_nowait(), default=str) + "\n"
+                yield json.dumps(task.result(), default=str) + "\n"
+                return
+            yield json.dumps({"type": "ping"}) + "\n"      # keeps proxies from closing a quiet connection
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/plan/stream")
+async def plan_stream(body: TripIn, request: Request):
+    """Same as /api/plan, but streams live progress. Bad input and rate limits still fail fast with a normal HTTP error."""
+    ctx = _plan_ctx(body, request)
+    return _stream(lambda progress: _plan_run(ctx, progress))
 
 
 class RefineIn(BaseModel):
@@ -206,8 +273,7 @@ class RefineIn(BaseModel):
     access_code: str = ""
 
 
-@app.post("/api/refine/{plan_id}")
-async def refine(plan_id: str, body: RefineIn, request: Request):
+def _refine_ctx(plan_id: str, body: RefineIn, request: Request) -> agent.RunContext:
     state = db.load_plan(plan_id[:40])
     if not state:
         raise HTTPException(404, "plan not found")
@@ -215,10 +281,14 @@ async def refine(plan_id: str, body: RefineIn, request: Request):
     _check_access(request, body.access_code, live=ctx.prices == "live" and serp.live_available())
     if len(ctx.history) > 20:
         raise HTTPException(429, "this plan has had many changes; start a new plan")
+    return ctx
+
+
+def _refine_run(plan_id: str, ctx: agent.RunContext, message: str, progress=None) -> dict:
     original = ctx.final
-    wants_cheaper = bool(agent.CHEAPER_RE.search(body.message)) and bool(original)
+    wants_cheaper = bool(agent.CHEAPER_RE.search(message)) and bool(original)
     try:
-        res = await run_in_threadpool(agent.run, client(), ctx, body.message)
+        res = agent.run(client(), ctx, message, progress=progress)
     except openai.OpenAIError as e:
         raise HTTPException(502, f"model API error: {type(e).__name__}")
     if wants_cheaper:
@@ -232,6 +302,18 @@ async def refine(plan_id: str, body: RefineIn, request: Request):
             ctx.history[-1]["text"] = summary
             res = {**res, "plan": original, "summary": summary, "published": False}
     return _public(res, db.save_plan(ctx.state(), plan_id))
+
+
+@app.post("/api/refine/{plan_id}")
+async def refine(plan_id: str, body: RefineIn, request: Request):
+    ctx = _refine_ctx(plan_id, body, request)
+    return await run_in_threadpool(_refine_run, plan_id, ctx, body.message)
+
+
+@app.post("/api/refine/{plan_id}/stream")
+async def refine_stream(plan_id: str, body: RefineIn, request: Request):
+    ctx = _refine_ctx(plan_id, body, request)
+    return _stream(lambda progress: _refine_run(plan_id, ctx, body.message, progress))
 
 
 @app.get("/api/plan/{plan_id}")

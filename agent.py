@@ -351,6 +351,12 @@ def _finalize(ctx: RunContext, a: dict):
     if problems:
         raise ValueError("plan rejected: " + "; ".join(problems))
     reg = ctx.reg
+    A = _acts(ctx)
+    eats = {e["id"]: e for e in (ctx.guide or {}).get("eats", [])}
+
+    def at(src, i):
+        x = src.get(i) or {}
+        return {"lat": x["lat"], "lon": x["lon"]} if x.get("lat") is not None and x.get("lon") is not None else {}
 
     def link(lid):
         l = reg.get(lid) if lid else None
@@ -360,9 +366,9 @@ def _finalize(ctx: RunContext, a: dict):
     for i, d in enumerate(dp["days"]):
         days.append({**d, "theme": _theme(d, i, len(dp["days"])),
                      "route_link": link(d.get("route_link_id")),
-                     "stops": [{**s, "map_link": link(s.get("map_link_id")), "info_link": link(s.get("info_link_id"))}
-                               for s in d["stops"]],
-                     "dinner": {**d["dinner"], "map_link": link(d["dinner"].get("map_link_id")),
+                     "stops": [{**s, **at(A, s["id"]), "map_link": link(s.get("map_link_id")),
+                                "info_link": link(s.get("info_link_id"))} for s in d["stops"]],
+                     "dinner": {**d["dinner"], **at(eats, d["dinner"]["id"]), "map_link": link(d["dinner"].get("map_link_id")),
                                 "info_link": link(d["dinner"].get("info_link_id"))} if d["dinner"] else None})
     unknown_hours = sum(1 for d in dp["days"] for s in d["stops"] if s["open_status"] in ("unknown", "check"))
     warnings = []
@@ -381,7 +387,8 @@ def _finalize(ctx: RunContext, a: dict):
     ctx.final = {
         "headline": a["headline"][:80], "summary": a["summary"][:700], "tips": [t[:160] for t in a.get("tips", [])[:4]],
         "trip": ctx.trip, "flight": {**_flight_view(f), "flight_numbers": f["flight_numbers"], "link": link(f["link_id"])},
-        "hotel": {**_hotel_view(h), "amenities": h["amenities"], "link": link(h["link_id"])},
+        "hotel": {**_hotel_view(h), "amenities": h["amenities"], "link": link(h["link_id"]),
+                  "lat": h.get("lat"), "lon": h.get("lon")},
         "days": days, "ledger": L, "warnings": warnings, "demo": ctx.demo,
         "guide_link": link(ctx.guide.get("guide_link_id")),
     }
@@ -401,7 +408,8 @@ def _theme(d: dict, i: int, n: int) -> str:
     return label
 
 
-def run(client, ctx: RunContext, user_message: str | None = None) -> dict:
+def run(client, ctx: RunContext, user_message: str | None = None, progress=None) -> dict:
+    """progress(event: dict), if given, is called as the run advances (used to stream live status to the page)."""
     t = ctx.trip
     if user_message is None:
         user = (f"Plan this trip.\nFrom {t['origin']['city']} ({t['origin']['iata']}) to {t['destination']['city']}, "
@@ -433,7 +441,7 @@ def run(client, ctx: RunContext, user_message: str | None = None) -> dict:
         cheaper_than = ctx.final["ledger"]["total_usd"]
     token = serp.FORCE_DEMO.set(ctx.prices == "demo")
     try:
-        return _run(client, ctx, user_message, user, cheaper_than)
+        return _run(client, ctx, user_message, user, cheaper_than, progress)
     finally:
         serp.FORCE_DEMO.reset(token)
 
@@ -441,7 +449,16 @@ def run(client, ctx: RunContext, user_message: str | None = None) -> dict:
 CHEAPER_RE = re.compile(r"cheap|less expensive|lower (the )?(cost|price|total)|save|spend less|reduce|budget", re.I)
 
 
-def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_than: float | None = None) -> dict:
+def _emit(progress, event: dict):
+    if progress:
+        try:
+            progress(event)
+        except Exception:      # a closed browser tab must never break the run
+            pass
+
+
+def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_than: float | None = None,
+         progress=None) -> dict:
     ctx.history.append({"role": "user", "text": user_message or "(initial plan)"})
     ctx.serp_calls_run = 0
     messages = [{"role": "developer", "content": SYSTEM}, {"role": "user", "content": user}]
@@ -451,6 +468,7 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
         if time.time() - t0 > MAX_SECONDS:
             final = final or "Stopped: time limit reached."
             break
+        _emit(progress, {"type": "thinking"})
         resp = client.responses.create(model=llm.AGENT_MODEL, input=messages, tools=TOOLS, store=False,
                                        include=["reasoning.encrypted_content"], max_output_tokens=12000,
                                        **llm.reasoning(llm.AGENT_EFFORT))
@@ -485,6 +503,7 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
         for u in uses:
             calls += 1
             ts = time.time()
+            _emit(progress, {"type": "tool_start", "tool": u["name"]})
             try:
                 args = json.loads(u["arguments"] or "{}")
             except json.JSONDecodeError:
@@ -501,6 +520,8 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
                     out, err = {"error": net.redact(e)[:500]}, True
             ctx.trace.append({"tool": u["name"], "input": args, "error": err, "ms": int((time.time() - ts) * 1000),
                               "output": _short(out)})
+            _emit(progress, {"type": "tool", "tool": u["name"], "ok": not err, "ms": ctx.trace[-1]["ms"],
+                             "note": progress_note(u["name"], out, err)})
             messages.append({"type": "function_call_output", "call_id": u["call_id"],
                              "output": json.dumps(out, default=str)})
     else:
@@ -508,6 +529,36 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
     ctx.history.append({"role": "agent", "text": final[:1500]})
     return {"summary": final, "published": published, "plan": ctx.final, "trace": ctx.trace,
             "seconds": round(time.time() - t0, 1), "tool_calls": calls, "serp_calls": ctx.serp_calls_run}
+
+
+def progress_note(name: str, out, err: bool) -> str:
+    """One short, plain line for the live progress board, built from tool output (never from model text)."""
+    if err:
+        return "retrying with a fix"
+    try:
+        if name == "flight_price_calendar":
+            w = out.get("windows") or []
+            return f"{len(w)} date windows priced" if w else "fixed dates"
+        if name == "search_flights":
+            o = out.get("options") or []
+            return f"{len(o)} itineraries, from ${min(x['total_usd'] for x in o):,.0f}" if o else "no flights on these dates"
+        if name == "find_activities":
+            return f"{len(out.get('activities') or [])} sights, {out.get('food_spots', 0)} food spots"
+        if name == "search_hotels":
+            o = out.get("options") or []
+            return f"{len(o)} hotels, from ${min(x['total_usd'] for x in o):,.0f}" if o else "no hotels found"
+        if name == "check_opening":
+            return f"{len(out.get('status') or {})} places checked"
+        if name == "plan_days":
+            d = out.get("days") or []
+            return f"{sum(len(x['stops']) for x in d)} stops over {len(d)} days"
+        if name == "budget_ledger":
+            return f"${abs(out['gap_usd']):,.0f} {'to spare' if out['gap_usd'] <= 0 else 'over'}"
+        if name == "finalize_plan":
+            return "plan passed every check"
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass
+    return "done"
 
 
 def _short(out):
