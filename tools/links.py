@@ -17,7 +17,9 @@ def _domain_ok(url: str, official: bool) -> bool:
     host = u.hostname.lower()
     if any(host == d or host.endswith("." + d) for d in ALLOWED):
         return True
-    return official   # official site from a listing's url= field (structured data, not free text)
+    # official site from a listing's url= field (structured data, but editable by anyone): https only;
+    # the UI shows its domain next to the link
+    return official and u.scheme == "https"
 
 
 class Registry:

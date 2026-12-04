@@ -308,8 +308,13 @@ fetch("/api/config").then(r => r.json()).then(c => {
 
 // shareable link: ?plan=<id> reopens a saved plan
 (async function(){ const id = new URLSearchParams(location.search).get("plan"); if (!id) return;
-  const r = await fetch("/api/plan/" + encodeURIComponent(id)); if (!r.ok) return; const h = await r.json();
-  if (h.plan) { PLAN_ID = id; render({ plan: h.plan, summary: "", trace: [] }, h.history || []); } })();
+  const r = await fetch("/api/plan/" + encodeURIComponent(id));
+  if (!r.ok) { $("#out").innerHTML = '<div class="card"><h2>Plan not found</h2><div class="muted">This shared plan link has expired or is invalid. Plan a new trip on the left.</div></div>'; return; }
+  const h = await r.json();
+  if (h.plan) { PLAN_ID = id; render({ plan: h.plan, summary: "", trace: [] }, h.history || []); return; }
+  // saved run that never published a plan: say so instead of showing an empty form
+  const last = (h.history || []).filter(m => m.role === "agent").pop();
+  render({ plan: null, summary: (last && last.text) || "This saved run stopped without a plan. Try planning again.", trace: [] }, []); })();
 
 function setMode(m) {
   MODE = m; $("#tabKnow").classList.toggle("on", m === "know"); $("#tabVibe").classList.toggle("on", m === "vibe");
@@ -396,6 +401,11 @@ async function refine(msg) {
   render(r.data, h.history || []);
 }
 
+const TRUSTED = /(^|\.)(google\.com|wikivoyage\.org|wikipedia\.org|openstreetmap\.org|wikidata\.org)$/;
+function info(l) {   // listing "official site" links come from editable Wikivoyage data: show where they go
+  if (!l) return ""; let h = ""; try { h = new URL(l.url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+  return " · " + link(l, TRUSTED.test(h) ? "info" : "site: " + h);
+}
 function link(l, text, cls) { return l ? `<a${cls ? ` class="${cls}"` : ""} href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(text || l.label)}</a>` : ""; }
 const SEG = [["Flights","--series-1"],["Hotel","--series-2"],["Entry fees","--series-3"],["Food & transport","--series-4"]];
 const SEG_TEXT = ["#ffffff", "#191919", "#191919", "#191919"];
@@ -424,10 +434,10 @@ function render(res, history) {
       ${s.leg_km ? `<div class="leg">↓ ${s.leg_km} km · ~${s.leg_min} min ${s.leg_km <= 2 ? "walk" : "transit/taxi"}</div>` : ""}
       <div class="stop"><div class="num">${i + 1}</div>
         <div><div class="nm">${esc(s.name)}</div><div class="meta">${esc(s.district)}${s.hours ? " · " + esc(s.hours) : ""}</div>
-          <div class="meta">${link(s.map_link, "map")}${s.info_link ? " · " + link(s.info_link, "info") : ""}</div></div>
+          <div class="meta">${link(s.map_link, "map")}${info(s.info_link)}</div></div>
         <div class="side"><span class="os ${esc(s.open_status)}" title="${esc(s.open_why)}">${esc(OS_LABEL[s.open_status] || s.open_status)}</span>
           <div class="fee">${s.fee_usd == null ? "fee unknown" : s.fee_usd === 0 ? "free" : usd(s.fee_usd) + "/person"}</div></div></div>`).join("");
-    const din = d.dinner ? `<div class="dinner"><div class="num">🍽</div>Dinner nearby: <b>${esc(d.dinner.name)}</b> <span class="muted">${esc(d.dinner.district)}</span> ${link(d.dinner.map_link, "map")}${d.dinner.info_link ? " · " + link(d.dinner.info_link, "info") : ""}</div>` : "";
+    const din = d.dinner ? `<div class="dinner"><div class="num">🍽</div>Dinner nearby: <b>${esc(d.dinner.name)}</b> <span class="muted">${esc(d.dinner.district)}</span> ${link(d.dinner.map_link, "map")}${info(d.dinner.info_link)}</div>` : "";
     const flags = d.flags.map(x => `<div class="flag">⚠ ${esc(x)}</div>`).join("");
     return `<div class="day"><div class="dh"><span class="d">DAY ${di + 1} · ${esc(d.weekday.toUpperCase())} ${esc(nice(d.date).toUpperCase())}</span><span class="th">${esc(d.theme)}</span>
       <span class="n">${esc(d.note)}</span><span class="r">${d.stops.length ? `${d.loop_km} km loop · ~${d.travel_min} min moving · ${link(d.route_link, "route →")}` : ""}</span></div>
