@@ -239,11 +239,23 @@ def guide_page(city: str, country: str, near: tuple[float, float]) -> tuple[str,
     return pick
 
 
+def _districts(title: str, text: str) -> list[str]:
+    """District guides to read alongside the main page. Usually subpages ("Lisbon/Alfama"); huge cities such as
+    New York instead list borough pages in a {{Regionlist}} ("Manhattan/Midtown", "Brooklyn")."""
+    subs = [d.split("#")[0] for d in re.findall(r"\[\[(" + re.escape(title) + r"/[^\]|#]+)", text)]
+    if not subs:
+        m = re.search(r"\{\{\s*regionlist(.*?)\n\}\}", text, re.I | re.S)
+        if m:
+            links_ = [d.split("#")[0].strip() for d in re.findall(r"\[\[([^\]|#:]+)", m.group(1))]
+            subs = [d for d in links_ if "/" in d] + [d for d in links_ if "/" not in d]   # neighbourhoods first
+    return list(dict.fromkeys(subs))
+
+
 def find(city: str, country: str, fallback_center: tuple[float, float], reg: links.Registry) -> dict:
     title, text = guide_page(city, country, fallback_center)
     m = GEO_RE.search(text)
     center = (float(m.group(1)), float(m.group(2))) if m else fallback_center
-    districts = list(dict.fromkeys(d.split("#")[0] for d in re.findall(r"\[\[(" + re.escape(title) + r"/[^\]|#]+)", text)))
+    districts = _districts(title, text)
     pages = [(title, text)] + _pages(districts[:MAX_DISTRICTS])
     items, seen = [], set()
     for ptitle, ptext in pages:

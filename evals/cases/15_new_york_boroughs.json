@@ -1,0 +1,14 @@
+{
+ "origin": "LIS",
+ "travelers": 2,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "museums, food, parks",
+ "destination": "New York",
+ "depart": "2027-04-14",
+ "return": "2027-04-18",
+ "budget_usd": 4500,
+ "expect": "fit_or_levers",
+ "tags": ["huge_city", "district_guides"]
+}
