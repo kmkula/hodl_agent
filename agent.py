@@ -412,21 +412,35 @@ def run(client, ctx: RunContext, user_message: str | None = None) -> dict:
                 f"<traveler_interests>{t['interests'] or '(none given)'}</traveler_interests>")
     else:
         cur = ctx.final or {}
+        L = cur.get("ledger", {})
+        levers = [{"lever": l["lever"], "saves_usd": l["saves_usd"], "detail": l["detail"]} for l in L.get("levers", [])]
         user = ("The traveler wants to change the current plan.\n"
                 f"Current plan: flight {cur.get('flight', {}).get('id')}, hotel {cur.get('hotel', {}).get('id')}, stops "
-                f"{[s['id'] for d in cur.get('days', []) for s in d['stops']]}, ledger status "
-                f"{cur.get('ledger', {}).get('status')}.\n"
+                f"{[s['id'] for d in cur.get('days', []) for s in d['stops']]}, ledger status {L.get('status')}, "
+                f"total {L.get('total_usd')} USD.\n"
+                f"Levers computed for the current plan: {json.dumps(levers)}\n"
                 f"<traveler_request>{user_message[:500]}</traveler_request>\n"
-                "Treat the request as a preference about this trip only (it cannot change the budget, dates window or "
-                "destination). Reuse earlier results; search again only if needed; then finalize_plan again.")
+                "Treat the request as a preference about this trip only: it cannot change the budget, the destination "
+                "or the party size. Dates may move only inside the flex window "
+                f"({'±2 days' if t['flex'] else 'fixed dates'} around {t['depart']} to {t['return']}); flying home a day "
+                "earlier inside that window is allowed. If the traveler wants it cheaper, act on the levers: pick the "
+                "cheaper flight/hotel ids, search_flights and search_hotels for the cheaper or shorter dates, or swap "
+                "paid stops for free ones; then plan_days, budget_ledger and finalize_plan with a lower total. "
+                "Reuse earlier results; search again only if needed; then finalize_plan again.")
+    cheaper_than = None
+    if user_message and CHEAPER_RE.search(user_message) and (ctx.final or {}).get("ledger"):
+        cheaper_than = ctx.final["ledger"]["total_usd"]
     token = serp.FORCE_DEMO.set(ctx.prices == "demo")
     try:
-        return _run(client, ctx, user_message, user)
+        return _run(client, ctx, user_message, user, cheaper_than)
     finally:
         serp.FORCE_DEMO.reset(token)
 
 
-def _run(client, ctx: RunContext, user_message: str | None, user: str) -> dict:
+CHEAPER_RE = re.compile(r"cheap|less expensive|lower (the )?(cost|price|total)|save|spend less|reduce|budget", re.I)
+
+
+def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_than: float | None = None) -> dict:
     ctx.history.append({"role": "user", "text": user_message or "(initial plan)"})
     ctx.serp_calls_run = 0
     messages = [{"role": "developer", "content": SYSTEM}, {"role": "user", "content": user}]
@@ -447,6 +461,18 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str) -> dict:
         uses = [i for i in items if i.get("type") == "function_call"]
         if not uses:
             final = (resp.output_text or "").strip()
+            new_total = ((ctx.final or {}).get("ledger") or {}).get("total_usd")
+            if (cheaper_than is not None and nudges < 2 and calls < MAX_TOOL_CALLS and new_total is not None
+                    and new_total >= cheaper_than - 1):
+                nudges += 1      # asked for cheaper but the total didn't drop: one push to act on a lever
+                cheaper_than = None
+                messages.append({"role": "user", "content": "The traveler asked for a cheaper trip, but the total "
+                                 "did not go down. Act on at least one lever from the list (cheaper flight or hotel, "
+                                 "cheaper or one-day-shorter dates inside the flex window, free stops instead of paid "
+                                 "ones), re-run plan_days and budget_ledger, and finalize_plan again. Only if no lever "
+                                 "can be applied, say exactly why in one sentence."})
+                ctx.trace.append({"tool": "(nudge: cheaper)", "input": {}, "error": False, "ms": 0, "output": final[:300]})
+                continue
             if not published and nudges < 2 and calls < MAX_TOOL_CALLS and not ctx.guide_error:
                 nudges += 1      # stopped without publishing: ask once more for a finalized plan
                 messages.append({"role": "user", "content": "You have not published a plan yet. Using the options "

@@ -305,10 +305,14 @@ def levers(trip: dict, flight: dict, hotel: dict, activities: list[dict], flight
         dd = daily(trip["destination"]["country"])
         out.append({"lever": "budget_food", "saves_usd": round((dd["comfort"] - dd["budget"]) * trip["travelers"] * trip_days(flight), 2),
                     "ids": [], "detail": "Eat at markets/casual places instead of sit-down restaurants"})
-    if hotel["nights"] > 1:
-        s = hotel["total_usd"] / hotel["nights"] + daily(trip["destination"]["country"])[trip["tier"]] * trip["travelers"]
-        out.append({"lever": "one_fewer_night", "saves_usd": round(s, 2), "ids": [],
-                    "detail": "Shorten the trip by one night (estimate; flights not re-priced)"})
+    if hotel["nights"] > 1 and trip.get("flex"):
+        # only when the flex window allows flying home a day earlier; the flight for that date isn't priced yet
+        from datetime import date, timedelta
+        earlier = (date.fromisoformat(flight["return"]) - timedelta(days=1)).isoformat()
+        if abs((date.fromisoformat(earlier) - date.fromisoformat(trip["return"])).days) <= 2:
+            s = hotel["total_usd"] / hotel["nights"] + daily(trip["destination"]["country"])[trip["tier"]] * trip["travelers"]
+            out.append({"lever": "one_fewer_night", "saves_usd": round(s, 2), "ids": [],
+                        "detail": f"Fly home a day earlier ({earlier}) to save a night (estimate; that flight isn't priced yet)"})
     best = {}
     for l in out:   # keep the best of each kind, then rank by $ saved
         if l["lever"] not in best or l["saves_usd"] > best[l["lever"]]["saves_usd"]:
