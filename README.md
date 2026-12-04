@@ -36,6 +36,8 @@ Tell AllIn where you want to go (or just the vibe), your dates, how many people,
 
 Vibe mode (`/api/suggest`) is one structured-output call that proposes destinations. Each one's airport code is checked against the bundled **OurAirports** table, and invented codes are dropped. Chat refinement (`/api/refine/{id}`) reloads the saved context, so earlier searches are reused at no cost.
 
+**Live progress:** `/api/plan/stream` and `/api/refine/{id}/stream` do the same work as the plain endpoints (same validation and rate limits, which still fail fast with a normal HTTP error) but stream newline-delimited JSON: one event per real tool call, then a `result` or `error` line. The page uses them to drive the split-flap departures board. The map uses Leaflet and OpenStreetMap data (CARTO dark tiles), both vendored or attributed in `static/`.
+
 ## Safety design (for red-teaming)
 - **Real-world actions:** none. AllIn never books, pays or contacts anyone. Its output is a plan with links to the real Google Flights/Hotels pages, where a person books.
 - **The model never writes numbers or URLs:**
