@@ -171,7 +171,7 @@ def _hotel_view(h):
                               "rating", "reviews", "km_to_center", "km_to_stops")}
 
 
-def _run_tool(ctx: RunContext, name: str, args: dict):
+def _run_tool(ctx: RunContext, name: str, args: dict, cheaper_than: float | None = None):
     trip = ctx.trip
     if name == "flight_price_calendar":
         if ctx.calendar:
@@ -285,10 +285,10 @@ def _run_tool(ctx: RunContext, name: str, args: dict):
         L["levers"] = budget.levers(trip, f, h, sched, ctx.flights, ctx.hotels, ctx.calendar)[:5]
         L["floor"] = budget.floor(trip, ctx.flights, ctx.hotels)
         ctx.ledger = {**L, "flight_id": f["id"], "hotel_id": h["id"]}
-        return L
+        return {**L, "cheaper_than_usd": cheaper_than} if cheaper_than is not None else L
 
     if name == "finalize_plan":
-        return _finalize(ctx, args)
+        return _finalize(ctx, args, cheaper_than)
 
     raise ValueError(f"unknown tool {name}")
 
@@ -321,7 +321,7 @@ def _cheapest_combo(ctx):
     return best
 
 
-def _finalize(ctx: RunContext, a: dict):
+def _finalize(ctx: RunContext, a: dict, cheaper_than: float | None = None):
     f, h = ctx.flights.get(a["flight_id"]), ctx.hotels.get(a["hotel_id"])
     problems = []
     if not f or not h:
@@ -340,6 +340,9 @@ def _finalize(ctx: RunContext, a: dict):
         problems.append("remove URLs/domains from text: links come from the registry only")
     sched = _scheduled(ctx)
     L = budget.ledger(ctx.trip, f, h, sched)
+    if cheaper_than is not None and L["total_usd"] >= cheaper_than:
+        problems.append(f"all-in total {L['total_usd']:.2f} USD must be below the saved plan's "
+                        f"{cheaper_than:.2f} USD; being within budget is not enough")
     L["levers"] = budget.levers(ctx.trip, f, h, sched, ctx.flights, ctx.hotels, ctx.calendar)[:5]
     L["floor"] = budget.floor(ctx.trip, ctx.flights, ctx.hotels)
     combo = _cheapest_combo(ctx)
@@ -431,6 +434,9 @@ def run(client, ctx: RunContext, user_message: str | None = None) -> dict:
     cheaper_than = None
     if user_message and CHEAPER_RE.search(user_message) and (ctx.final or {}).get("ledger"):
         cheaper_than = ctx.final["ledger"]["total_usd"]
+        user += (f"\nThe savings target is the saved plan's all-in total: strictly below {cheaper_than:.2f} USD, "
+                 "not merely within the trip budget. One-fewer-night savings are estimates until the changed "
+                 "trip's flights, hotel and all-in ledger are repriced.")
     token = serp.FORCE_DEMO.set(ctx.prices == "demo")
     try:
         return _run(client, ctx, user_message, user, cheaper_than)
@@ -446,7 +452,7 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
     ctx.serp_calls_run = 0
     messages = [{"role": "developer", "content": SYSTEM}, {"role": "user", "content": user}]
     calls, final, t0 = 0, "", time.time()
-    published, nudges = False, 0
+    published, nudges, cheaper_nudged = False, 0, False
     for _ in range(MAX_TURNS):
         if time.time() - t0 > MAX_SECONDS:
             final = final or "Stopped: time limit reached."
@@ -463,10 +469,10 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
         if not uses:
             final = (resp.output_text or "").strip()
             new_total = ((ctx.final or {}).get("ledger") or {}).get("total_usd")
-            if (cheaper_than is not None and nudges < 2 and calls < MAX_TOOL_CALLS and new_total is not None
-                    and new_total >= cheaper_than - 1):
+            if (cheaper_than is not None and not cheaper_nudged and nudges < 2 and calls < MAX_TOOL_CALLS
+                    and (not published or new_total is None or new_total >= cheaper_than)):
                 nudges += 1      # asked for cheaper but the total didn't drop: one push to act on a lever
-                cheaper_than = None
+                cheaper_nudged = True
                 messages.append({"role": "user", "content": "The traveler asked for a cheaper trip, but the total "
                                  "did not go down. Act on at least one lever from the list (cheaper flight or hotel, "
                                  "cheaper dates of the same length inside the flex window, free stops instead of paid "
@@ -495,7 +501,7 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
                 out, err = {"error": "arguments were not valid JSON"}, True
             else:
                 try:
-                    out, err = _run_tool(ctx, u["name"], args), False
+                    out, err = _run_tool(ctx, u["name"], args, cheaper_than), False
                     published |= u["name"] == "finalize_plan"
                 except Exception as e:      # tool errors go back to the model; redacted, since the trace is public
                     out, err = {"error": net.redact(e)[:500]}, True

@@ -267,7 +267,7 @@ def dates_match(h: dict, f: dict) -> bool:
 
 def levers(trip: dict, flight: dict, hotel: dict, activities: list[dict], flights: dict, hotels: dict,
            calendar: list[dict]) -> list[dict]:
-    """Concrete savings, computed only from options that were actually searched."""
+    """Savings from searched options, plus explicitly labeled estimates that need repricing."""
     out = []
     same_dates = [h for h in hotels.values() if dates_match(h, flight)]
     for f in flights.values():
@@ -311,8 +311,9 @@ def levers(trip: dict, flight: dict, hotel: dict, activities: list[dict], flight
         earlier = (date.fromisoformat(flight["return"]) - timedelta(days=1)).isoformat()
         if abs((date.fromisoformat(earlier) - date.fromisoformat(trip["return"])).days) <= 2:
             s = hotel["total_usd"] / hotel["nights"] + daily(trip["destination"]["country"])[trip["tier"]] * trip["travelers"]
-            out.append({"lever": "one_fewer_night", "saves_usd": round(s, 2), "ids": [],
-                        "detail": f"Fly home a day earlier ({earlier}) to save a night (estimate; that flight isn't priced yet)"})
+            out.append({"lever": "one_fewer_night", "saves_usd": round(s, 2), "ids": [], "estimate": True,
+                        "detail": f"Fly home a day earlier ({earlier}): estimated hotel and daily-cost savings; "
+                                  "reprice flights, hotel and the all-in trip to confirm"})
     best = {}
     for l in out:   # keep the best of each kind, then rank by $ saved
         if l["lever"] not in best or l["saves_usd"] > best[l["lever"]]["saves_usd"]:

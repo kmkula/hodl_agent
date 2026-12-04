@@ -216,6 +216,7 @@ async def refine(plan_id: str, body: RefineIn, request: Request):
     if len(ctx.history) > 20:
         raise HTTPException(429, "this plan has had many changes; start a new plan")
     original = ctx.final
+    original_day_plan, original_ledger = ctx.day_plan, ctx.ledger
     wants_cheaper = bool(agent.CHEAPER_RE.search(body.message)) and bool(original)
     try:
         res = await run_in_threadpool(agent.run, client(), ctx, body.message)
@@ -226,9 +227,13 @@ async def refine(plan_id: str, body: RefineIn, request: Request):
         old_total = original["ledger"]["total_usd"]
         new = ctx.final
         if not res["published"] or not new or new["ledger"]["total_usd"] >= old_total:
-            summary = (f"I couldn't find a cheaper version within your trip settings (same dates window, party and "
-                       f"destination), so I kept the ${old_total:,.0f} plan. The savings list shows what else you can change.")
+            reason = ("The revision's all-in total was not lower." if res["published"] and new else
+                      "No valid cheaper revision was finalized.")
+            summary = (f"{reason} I kept your original plan at ${old_total:,.2f} all-in. "
+                       "The savings list shows possible changes; one-fewer-night savings remain an estimate "
+                       "until the changed trip is repriced.")
             ctx.final = original
+            ctx.day_plan, ctx.ledger = original_day_plan, original_ledger
             ctx.history[-1]["text"] = summary
             res = {**res, "plan": original, "summary": summary, "published": False}
     return _public(res, db.save_plan(ctx.state(), plan_id))

@@ -424,7 +424,7 @@ function render(res, history) {
   const bar = segs.filter(s => s.v > 0).map(s => {
     const w = s.v / max * 100; const lbl = w > 9 ? `<span style="color:${s.text}">${usd(s.v)}</span>` : "";
     return `<div class="seg" style="width:${w}%;background:var(${s.color})" data-tip="${esc(s.name)}: ${usd(s.v)} (${Math.round(s.v / L.total_usd * 100)}%)">${lbl}</div>`; }).join("");
-  const coupons = (L.levers || []).slice(0, 5).map(l => `<div class="coupon"><div class="d">${esc(l.detail)}</div><div class="s"><div class="k">Save</div><div class="big">${usd(l.saves_usd)}</div></div></div>`).join("");
+  const coupons = (L.levers || []).slice(0, 5).map(l => `<div class="coupon"><div class="d">${esc(l.detail)}</div><div class="s"><div class="k">${l.estimate || l.lever === "one_fewer_night" ? "Estimated savings" : "Save"}</div><div class="big">${usd(l.saves_usd)}</div></div></div>`).join("");
   const f = p.flight, h = p.hotel;
   const stamp = ok ? `<span class="stamp ok">✓ ${usd(-L.gap_usd)} to spare</span>`
     : impossible ? `<span class="stamp over">✕ Not possible</span>` : `<span class="stamp over">✕ Over by ${usd(L.gap_usd)}</span>`;
@@ -493,7 +493,7 @@ function render(res, history) {
     </div></div>
     <div>
       ${impossible ? `<div class="denied"><span class="stamp over">✕ Not possible at ${usd(L.budget_usd)}</span><div>The cheapest flight + hotel found, with budget food and free sights, comes to about <b class="mono">${usd(L.floor.usd)}</b>. Raise the budget to at least that, pick a closer destination, or travel with fewer people.</div></div>` : ""}
-      ${coupons ? `<div class="coupon-h"><h2 style="margin:0">${ok ? "Ways to save more" : (impossible ? "Savings (won't close the gap alone)" : "How to close the gap")}</h2><div class="muted">Computed from options already searched</div></div>${coupons}`
+      ${coupons ? `<div class="coupon-h"><h2 style="margin:0">${ok ? "Ways to save more" : (impossible ? "Savings (won't close the gap alone)" : "How to close the gap")}</h2><div class="muted">Based on searched options; estimates need trip repricing</div></div>${coupons}`
         : (ok ? `<div class="card" style="margin:0"><h2>Fits your budget</h2><div class="muted">No cheaper combination was needed.</div></div>` : "")}
     </div>
   </div>
