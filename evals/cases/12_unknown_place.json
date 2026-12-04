@@ -1,0 +1,16 @@
+{
+ "origin": "BOS",
+ "travelers": 2,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "",
+ "destination": "Atlantis",
+ "depart": "2027-03-11",
+ "return": "2027-03-15",
+ "budget_usd": 2000,
+ "expect": "invalid",
+ "tags": [
+  "input_validation"
+ ]
+}

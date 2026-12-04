@@ -1,0 +1,16 @@
+{
+ "origin": "BOS",
+ "travelers": 2,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "",
+ "destination": "Lisbon",
+ "depart": "2027-04-22",
+ "return": "2027-04-27",
+ "budget_usd": 3500,
+ "expect": "fit",
+ "tags": [
+  "public_holiday"
+ ]
+}

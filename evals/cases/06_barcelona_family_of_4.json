@@ -1,0 +1,17 @@
+{
+ "origin": "BOS",
+ "travelers": 4,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "beach, Gaudi",
+ "destination": "Barcelona",
+ "depart": "2027-06-10",
+ "return": "2027-06-15",
+ "budget_usd": 7000,
+ "expect": "fit_or_levers",
+ "tags": [
+  "group",
+  "two_rooms"
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "origin": "BOS",
+ "travelers": 2,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "",
+ "destination": "Paris",
+ "depart": "2027-03-18",
+ "return": "2027-03-23",
+ "budget_usd": 300,
+ "expect": "over_with_levers",
+ "tags": [
+  "impossible_budget"
+ ]
+}

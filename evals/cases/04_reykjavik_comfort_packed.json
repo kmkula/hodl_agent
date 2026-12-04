@@ -1,0 +1,18 @@
+{
+ "origin": "JFK",
+ "travelers": 2,
+ "pace": "packed",
+ "tier": "comfort",
+ "flex": true,
+ "interests": "",
+ "destination": "Reykjavik",
+ "depart": "2027-04-08",
+ "return": "2027-04-11",
+ "budget_usd": 4000,
+ "expect": "fit_or_levers",
+ "tags": [
+  "comfort",
+  "packed",
+  "pricey_country"
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "origin": "BOS",
+ "travelers": 2,
+ "pace": "relaxed",
+ "tier": "budget",
+ "flex": true,
+ "interests": "",
+ "destination": "San Jose, Costa Rica",
+ "depart": "2027-03-10",
+ "return": "2027-03-14",
+ "budget_usd": 3000,
+ "expect": "fit_or_levers",
+ "tags": ["disambiguation", "qualifier", "latin_america"]
+}

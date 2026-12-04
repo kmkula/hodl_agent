@@ -1,0 +1,17 @@
+{
+ "origin": "BOS",
+ "travelers": 1,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "street food, markets, art museums",
+ "destination": "Mexico City",
+ "depart": "2027-02-17",
+ "return": "2027-02-22",
+ "budget_usd": 1400,
+ "expect": "fit_or_levers",
+ "tags": [
+  "solo",
+  "interests"
+ ]
+}

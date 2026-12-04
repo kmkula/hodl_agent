@@ -1,0 +1,14 @@
+{
+ "origin": "BOS",
+ "travelers": 1,
+ "pace": "balanced",
+ "tier": "budget",
+ "flex": true,
+ "interests": "beach, old town, culture",
+ "destination": "CTG",
+ "depart": "2027-02-24",
+ "return": "2027-03-01",
+ "budget_usd": 3000,
+ "expect": "fit",
+ "tags": ["disambiguation", "latin_america"]
+}
