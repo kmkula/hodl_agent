@@ -101,6 +101,28 @@ button:disabled { opacity:.55; cursor:wait; }
 @keyframes flip { 0% { transform:scaleY(.15); filter:brightness(1.6); } 100% { transform:none; } }
 .flap.amber .c { color:var(--amber); } .flap.green .c { color:var(--good); } .flap.dim .c { color:#5d687a; } .flap.red .c { color:var(--bad); }
 
+
+/* hero (before the first plan) */
+.hero { position:relative; border:1px solid var(--line); border-radius:22px; overflow:hidden; background:linear-gradient(180deg,#0d121d,#080b13); box-shadow:var(--shadow), 0 0 80px -30px rgba(83,199,255,.35); min-height:560px; display:flex; flex-direction:column; justify-content:flex-end; }
+.hero .globe { position:absolute; left:0; right:0; top:0; width:100%; height:66%; }
+.hero .arc { fill:none; stroke:url(#arcg); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:var(--len); stroke-dashoffset:var(--len); animation:draw 4.5s var(--ease) infinite; animation-delay:var(--d); filter:drop-shadow(0 0 4px rgba(255,138,61,.5)); }
+@keyframes draw { 0% { stroke-dashoffset:var(--len); opacity:1; } 45%,75% { stroke-dashoffset:0; opacity:1; } 100% { stroke-dashoffset:0; opacity:0; } }
+.hero .city circle.c { fill:#fff; } .hero .city circle.p { fill:none; stroke:#53c7ff; stroke-width:1; animation:ping 2.6s ease-out infinite; animation-delay:var(--d); transform-box:fill-box; transform-origin:center; }
+@keyframes ping { 0% { transform:scale(.4); opacity:.9; } 100% { transform:scale(3.2); opacity:0; } }
+.hero .city text { font:700 8.5px var(--mono); fill:rgba(234,240,247,.7); letter-spacing:.08em; }
+.hero .city.home circle.c { fill:var(--accent); } .hero .city.home text { fill:var(--accent-2); }
+.hero .plane-g text { font-size:11px; fill:#fff; }
+.hero-txt { position:relative; padding:28px 32px 30px; background:linear-gradient(180deg, transparent, rgba(8,11,19,.85) 35%); }
+.hero h1 { font-size:42px; line-height:1.05; letter-spacing:-.035em; margin:10px 0 10px; font-weight:800; }
+.hero h1 .grad { background:linear-gradient(90deg,#ff9a52,#ff6b9a 50%,#53c7ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.hero p { color:var(--ink-2); font-size:15px; max-width:560px; margin:0; }
+.hero .flap { font-size:20px; }
+.samples { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.samples button { background:rgba(255,255,255,.05); border:1px solid var(--line-2); color:var(--ink); box-shadow:none; font-weight:600; font-size:13px; padding:8px 13px; border-radius:999px; }
+.samples button:hover { border-color:rgba(255,138,61,.7); background:rgba(255,138,61,.1); filter:none; }
+.samples button b { font-family:var(--mono); color:var(--accent-2); margin-left:4px; }
+.tourbtn { margin-left:auto; }
+
 /* departures board */
 .board { position:relative; background:linear-gradient(180deg,#0d121d,#090d16); border:1px solid var(--line); border-radius:18px; padding:20px 22px 16px; box-shadow:var(--shadow), 0 0 60px -20px rgba(255,194,75,.25); margin-bottom:18px; overflow:hidden; }
 .board::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px); pointer-events:none; }
@@ -329,6 +351,7 @@ pre { font-family:var(--mono); font-size:11px; background:rgba(0,0,0,.3); color:
 @media (max-width: 900px) {
   main { grid-template-columns:minmax(0,1fr); padding:14px 12px 40px; gap:14px; }
   aside { position:static; max-height:none; overflow:visible; }
+  #out { order:-1; }      /* phones: the hero (and later the trip) comes first, the form follows */
   header { padding:10px 14px; gap:10px; } header .sub { display:none; }
   .board .cols { display:none; }
   .board { padding:16px 14px 12px; }
@@ -348,7 +371,7 @@ pre { font-family:var(--mono); font-size:11px; background:rgba(0,0,0,.3); color:
   .postcard { grid-template-columns:1fr; } .postcard .div { display:none; }
   .keycard .kf { grid-template-columns:repeat(2, minmax(0,1fr)); }
   .mapbox { height:240px; }
-  .empty .flap { font-size:20px; }
+  .hero { min-height:0; padding-top:190px; } .hero .globe { height:220px; top:4px; } .hero h1 { font-size:30px; } .hero-txt { padding:22px 18px; } .hero .flap { font-size:14px; }
   .overlay { right:8px; left:8px; bottom:8px; width:auto; }
   .card { padding:16px; }
 }
@@ -404,11 +427,25 @@ pre { font-family:var(--mono); font-size:11px; background:rgba(0,0,0,.3); color:
   </div>
 </aside>
 <section id="out">
-  <div class="board empty rv" id="empty">
-    <div class="k" style="color:var(--amber);letter-spacing:.24em">✈ Departures</div>
-    <div style="margin-top:18px"><span class="flap" id="idleFlap"></span></div>
-    <div class="big">Your boarding pass will appear here</div>
-    <div class="muted">Fill in the trip on the left. You'll watch the agent work, live. Typical run: 30–90 seconds.</div>
+  <div class="hero rv" id="empty">
+    <svg class="globe" viewBox="0 0 600 300" aria-hidden="true">
+      <defs>
+        <linearGradient id="arcg" x1="0" x2="1"><stop offset="0" stop-color="#ff8a3d" stop-opacity=".1"/><stop offset=".5" stop-color="#ffb072"/><stop offset="1" stop-color="#53c7ff"/></linearGradient>
+        <radialGradient id="horizon" cx="50%" cy="115%" r="85%"><stop offset="0" stop-color="#53c7ff" stop-opacity=".18"/><stop offset=".6" stop-color="#53c7ff" stop-opacity=".04"/><stop offset="1" stop-color="#53c7ff" stop-opacity="0"/></radialGradient>
+        <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" fill="rgba(255,255,255,.09)"/></pattern>
+      </defs>
+      <rect width="600" height="300" fill="url(#horizon)"/>
+      <rect width="600" height="300" fill="url(#dots)" mask="url(#fade)"/>
+      <mask id="fade"><radialGradient id="fg" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><rect width="600" height="300" fill="url(#fg)"/></mask>
+      <g id="arcs"></g>
+    </svg>
+    <div class="hero-txt">
+      <div class="k" style="color:var(--amber);letter-spacing:.24em">✈ Departures</div>
+      <h1>Where can <span class="grad">one number</span> take you?</h1>
+      <p>Give AllIn a budget for everything. Watch an agent search real flights, hotels and sights, live, and hand you a trip that fits.</p>
+      <div style="margin:14px 0 4px"><span class="flap" id="idleFlap"></span></div>
+      <div class="samples" id="samples"></div>
+    </div>
   </div>
 </section>
 </main>
@@ -452,6 +489,29 @@ function flap(el, text, width, opts) {
   });
 }
 function flapEl(cls) { const s = document.createElement("span"); s.className = "flap " + (cls || ""); return s; }
+
+// hero: flight arcs from Boston, drawn in SVG
+(function hero() {
+  const g = $("#arcs"); if (!g) return;
+  const home = { n: "BOS", x: 170, y: 100 };
+  const C = [["KEF",285,52],["CDG",330,84],["LIS",305,118],["FCO",372,110],["MEX",95,150],["GIG",240,190],["CPT",378,196],["BKK",488,150],["HND",545,96]];
+  const NS = "http://www.w3.org/2000/svg"; let html = "";
+  C.forEach(([n, x, y], i) => {
+    const mx = (home.x + x) / 2, my = Math.min(home.y, y) - 40 - Math.abs(x - home.x) * .18;
+    const d = `M${home.x},${home.y} Q${mx},${my} ${x},${y}`, len = Math.round(Math.hypot(x - home.x, y - home.y) * 1.35), dl = (i * .55).toFixed(2);
+    html += `<path id="arc${i}" class="arc" d="${d}" style="--len:${len};--d:${dl}s"/>`;
+    html += `<g class="plane-g"><text dy="4" text-anchor="middle" opacity="0">✈<animateMotion dur="4.5s" begin="${dl}s" repeatCount="indefinite" rotate="auto" keyPoints="0;1;1" keyTimes="0;.45;1" calcMode="spline" keySplines=".2 .7 .2 1;0 0 1 1"><mpath href="#arc${i}"/></animateMotion><animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.45;.5;1" dur="4.5s" begin="${dl}s" repeatCount="indefinite"/></text></g>`;
+    html += `<g class="city" style="--d:${dl}s"><circle class="p" cx="${x}" cy="${y}" r="4"/><circle class="c" cx="${x}" cy="${y}" r="2.2"/><text x="${x + 6}" y="${y - 6}">${n}</text></g>`;
+  });
+  html += `<g class="city home" style="--d:0s"><circle class="p" cx="${home.x}" cy="${home.y}" r="5"/><circle class="c" cx="${home.x}" cy="${home.y}" r="3.2"/><text x="${home.x - 30}" y="${home.y + 16}">BOS</text></g>`;
+  g.innerHTML = html;
+  const SAMPLES = [["Lisbon", "2 people", 2200, 2], ["Mexico City", "solo", 1200, 1], ["Reykjavik", "2 people", 3500, 2], ["Rome", "2 people", 2800, 2]];
+  $("#samples").innerHTML = SAMPLES.map(([c, w, b], i) => `<button type="button" data-i="${i}">${esc(c)} · ${esc(w)}<b>${usd(b)}</b></button>`).join("");
+  $("#samples").querySelectorAll("button").forEach(btn => btn.onclick = () => {
+    const [c, , b, t] = SAMPLES[+btn.dataset.i]; setMode("know");
+    $("#destination").value = c; $("#budget").value = b; $("#travelers").value = t; $("#f").requestSubmit();
+  });
+})();
 
 // idle board: rotating destinations
 const IDLE = ["BOS  ->  LIS  LISBON", "BOS  ->  MEX  MEXICO CITY", "BOS  ->  KEF  REYKJAVIK", "BOS  ->  FCO  ROME", "BOS  ->  BCN  BARCELONA", "BOS  ->  ???  YOUR TRIP"];
@@ -781,6 +841,12 @@ function render(res, history, fromTotal) {
     </div></div>
   </div></div>
 
+  <div class="sec" style="margin-top:6px"><h2 style="font-size:17px">Day by day</h2><span class="k">clustered by neighbourhood · opening hours checked</span></div>
+  <div class="trip ${hasMap ? "" : "nomap"}">
+    <div class="days">${days}</div>
+    <div class="mapcol rv" style="--d:200ms"><div class="mapbox"><div id="map"></div><div class="daychips" id="daychips"></div><div class="map-legend">⬜ hotel · numbered stops · 🍽 dinner</div></div></div>
+  </div>
+
   <div class="card rv" style="--d:120ms">
     <div class="sec"><h2>Where the money goes</h2><span class="k">computed in code, not by the model</span></div>
     <div class="seg-wrap"><div class="segbar" id="segbar">${bar}</div>
@@ -819,12 +885,6 @@ function render(res, history, fromTotal) {
     : (ok ? `<div class="card rv" style="--d:320ms"><h2>Fits your budget</h2><div class="muted">No cheaper combination was needed.</div></div>` : "")}
 
   ${warns ? `<div class="card rv" style="--d:360ms"><div class="sec"><h2>Travel advisories</h2></div>${warns}</div>` : ""}
-
-  <div class="sec" style="margin-top:6px"><h2 style="font-size:17px">Day by day</h2><span class="k">clustered by neighbourhood · opening hours checked</span></div>
-  <div class="trip ${hasMap ? "" : "nomap"}">
-    <div class="days">${days}</div>
-    <div class="mapcol rv" style="--d:200ms"><div class="mapbox"><div id="map"></div><div class="daychips" id="daychips"></div><div class="map-legend">⬜ hotel · numbered stops · 🍽 dinner</div></div></div>
-  </div>
 
   <div class="card rv"><div class="postcard"><div class="stampbox">✈</div>
     <div><h2>Why this plan</h2><div class="summary">${esc(p.summary)}</div><div class="muted" style="margin-top:10px">${link(p.guide_link, "Full Wikivoyage guide →")}</div></div>
@@ -894,7 +954,8 @@ function initMap(p) {
   });
   if (all.length) MAP.fitBounds(L_.latLngBounds(all), { padding: [50, 50] });
   const chips = $("#daychips");
-  chips.innerHTML = `<button type="button" data-i="-1" class="on" style="--c:#fff">All days</button>` + layers.map((l, i) => l ? `<button type="button" data-i="${i}" style="--c:${l.c}"><span class="sw"></span>Day ${i + 1}</button>` : "").join("");
+  chips.innerHTML = `<button type="button" data-i="-1" class="on" style="--c:#fff">All days</button>` + layers.map((l, i) => l ? `<button type="button" data-i="${i}" style="--c:${l.c}"><span class="sw"></span>Day ${i + 1}</button>` : "").join("")
+    + `<button type="button" class="tourbtn" id="tourBtn" style="--c:var(--accent)">▶ Play trip</button>`;
   let cur = -2;
   const select = (i, fly) => {
     if (i === cur || !MAP) return; cur = i;
@@ -906,8 +967,19 @@ function initMap(p) {
       if (i === j) { l.line.bringToFront(); drawLine(l.line); } });
     if (fly !== false) { const pts = i < 0 ? all : layers[i] && layers[i].pts; if (pts && pts.length) MAP.flyToBounds(L_.latLngBounds(pts), { padding: [60, 60], duration: REDUCED ? 0 : .7, maxZoom: 15 }); }
   };
-  chips.querySelectorAll("button").forEach(b => b.onclick = () => { select(+b.dataset.i); const d = document.querySelector(`.day[data-day="${b.dataset.i}"]`); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); });
-  document.querySelectorAll(".day").forEach(d => d.addEventListener("click", e => { if (!e.target.closest("a")) select(+d.dataset.day); }));
+  chips.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { stopTour(); select(+b.dataset.i); const d = document.querySelector(`.day[data-day="${b.dataset.i}"]`); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); });
+  document.querySelectorAll(".day").forEach(d => d.addEventListener("click", e => { if (!e.target.closest("a")) { stopTour(); select(+d.dataset.day); } }));
+  // the trip plays itself once: the map flies day by day and draws each route
+  let tourT = null; const tb = $("#tourBtn");
+  function stopTour() { if (tourT) clearTimeout(tourT); tourT = null; if (tb) tb.textContent = "▶ Play trip"; }
+  function tour() {
+    stopTour(); const idx = layers.map((l, i) => l ? i : -1).filter(i => i >= 0); let k = 0;
+    tb.textContent = "■ Stop";
+    const step = () => { if (!MAP) return; if (k < idx.length) { cur = -2; select(idx[k++]); tourT = setTimeout(step, 2400); } else { tourT = null; select(-1); stopTour(); } };
+    step();
+  }
+  tb.onclick = () => tourT ? (stopTour(), select(-1)) : tour();
+  ["wheel", "touchstart", "keydown"].forEach(t => addEventListener(t, stopTour, { once: true, passive: true }));
   document.querySelectorAll(".stop").forEach(s => {
     const l = layers[+s.dataset.day], m = l && l.markers[+s.dataset.stop];
     if (!m) return;
@@ -916,12 +988,13 @@ function initMap(p) {
   });
   // scroll-linked: the day card nearest the middle of the screen drives the map
   const vis = new Map();
-  const io = new IntersectionObserver(ents => { ents.forEach(e => vis.set(+e.target.dataset.day, e.intersectionRatio));
+  const io = new IntersectionObserver(ents => { ents.forEach(e => vis.set(+e.target.dataset.day, e.intersectionRatio)); if (tourT) return;
     let best = -1, br = 0; vis.forEach((r, k) => { if (r > br && layers[k]) { br = r; best = k; } }); if (best >= 0 && br > .35) select(best); },
     { rootMargin: "-35% 0px -35% 0px", threshold: [0, .2, .35, .5, .75, 1] });
   document.querySelectorAll(".day").forEach(d => io.observe(d));
   select(-1, false);
   setTimeout(() => MAP && MAP.invalidateSize(), 400);
+  if (!REDUCED) tourT = setTimeout(tour, 1800);
 }
 function drawLine(line) {
   const p = line._path; if (!p || REDUCED || !p.getTotalLength) return;
