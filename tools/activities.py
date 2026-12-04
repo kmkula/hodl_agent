@@ -70,7 +70,9 @@ def _split_params(body: str) -> list[str]:
 def clean(s: str) -> str:
     s = re.sub(r"<ref[^>]*>.*?</ref>|<ref[^>]*/>|<!--.*?-->", "", s or "", flags=re.S)
     # currency templates: {{EUR|15}} / {{€|15|...}} -> "EUR 15"
-    s = re.sub(r"\{\{\s*([A-Z]{3}|€|£|\$|¥)\s*\|\s*([\d.,]+)[^{}]*\}\}", r"\1 \2", s)
+    # (ISO codes go after the number, "15 EUR", which the fee parser reads as an explicit currency)
+    s = re.sub(r"\{\{\s*([A-Z]{3})\s*\|\s*([\d.,]+)[^{}]*\}\}", r"\2 \1", s)
+    s = re.sub(r"\{\{\s*(€|£|\$|¥)\s*\|\s*([\d.,]+)[^{}]*\}\}", r"\1\2", s)
     s = re.sub(r"\{\{[^{}]*\}\}", "", s)
     s = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", s)
     s = re.sub(r"\[https?://\S+\s+([^\]]*)\]", r"\1", s)
@@ -200,7 +202,7 @@ def _closest(titles: list[str], near: tuple[float, float], country: str, city: s
         g = _geo(text)
         if g is not None:
             d = geo.km(g, near)
-            key = (not named, d)
+            key = (d > 50, not named, d)    # a nearby guide beats a same-named one far away (state vs city)
             if d <= NEAR_KM and (best is None or key < best[0]):
                 best = (key, p["title"], text)
         elif named and cname and cname in p["title"].lower() and by_name is None:
@@ -239,23 +241,17 @@ def guide_page(city: str, country: str, near: tuple[float, float]) -> tuple[str,
     return pick
 
 
-def _districts(title: str, text: str) -> list[str]:
-    """District guides to read alongside the main page. Usually subpages ("Lisbon/Alfama"); huge cities such as
-    New York instead list borough pages in a {{Regionlist}} ("Manhattan/Midtown", "Brooklyn")."""
-    subs = [d.split("#")[0] for d in re.findall(r"\[\[(" + re.escape(title) + r"/[^\]|#]+)", text)]
-    if not subs:
-        m = re.search(r"\{\{\s*regionlist(.*?)\n\}\}", text, re.I | re.S)
-        if m:
-            links_ = [d.split("#")[0].strip() for d in re.findall(r"\[\[([^\]|#:]+)", m.group(1))]
-            subs = [d for d in links_ if "/" in d] + [d for d in links_ if "/" not in d]   # neighbourhoods first
-    return list(dict.fromkeys(subs))
-
-
 def find(city: str, country: str, fallback_center: tuple[float, float], reg: links.Registry) -> dict:
     title, text = guide_page(city, country, fallback_center)
     m = GEO_RE.search(text)
     center = (float(m.group(1)), float(m.group(2))) if m else fallback_center
-    districts = _districts(title, text)
+    districts = list(dict.fromkeys(d.split("#")[0] for d in re.findall(r"\[\[(" + re.escape(title) + r"/[^\]|#]+)", text)))
+    if len(districts) < 2 and sum(l["kind"] in ("see", "do") and l["lat"] is not None
+                                  for l in parse_listings(text, title)) < 5:
+        # huge cities keep their sights on borough district pages ("New York City" -> "Manhattan/Midtown"):
+        # follow the guide's links to other subpages, in the order the guide lists them
+        districts += [d for d in dict.fromkeys(x.split("#")[0].strip() for x in re.findall(r"\[\[([^\]|#:]+/[^\]|#]+)", text))
+                      if d not in districts]
     pages = [(title, text)] + _pages(districts[:MAX_DISTRICTS])
     items, seen = [], set()
     for ptitle, ptext in pages:

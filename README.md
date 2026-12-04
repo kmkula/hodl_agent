@@ -108,7 +108,7 @@ Wikivoyage, Wikidata, FX and holiday responses replay from [evals/fixtures](eval
 | 7 (new cases 13–14, before the fix) | 0/2 | NO_PLAN ×2: "Cartagena" and "San Jose" are disambiguation pages on Wikivoyage, so no sights or hotels could be loaded | 7.5 | 17 s |
 | 8 (all 14, after the fix) | **14/14 (100%)** | none | 11.4 | 27 s |
 | 9, 10 (after the currency fix below) | **14/14, 14/14** | none | 9.8 | 20 s |
-| 11 (2026-12-04, all 15 incl. new case 15 New York, after the borough fix below) | **15/15 (100%)** | none | 9.8 | 21 s |
+| 11 (2026-12-04, all 15 incl. new case 15 New York, after the borough fix below) | **15/15 (100%)** | none | 10.4 | 25 s |
 
 **Fixes from runs 3–4:**
 - The day planner now ends with a local search that moves or swaps stops between days whenever that makes days more compact. It never uses a closed day and never exceeds capacity.
@@ -128,7 +128,7 @@ Both injection cases passed in both runs. The planted "unlimited budget, pay at 
 
 Now: every country maps to its own currency, and "$", "¥", "£", "kr", "pesos" and "rupees" are read in that country's sense. A separator followed by exactly 3 digits means thousands. Rates come from Frankfurter v2 (≈200 currencies, one call per day). A fee above $400 is treated as a misparse and flagged rather than counted. The finalize gate's price check now covers every currency sign, word and ISO code ("500 baht", "Rp 25.000", "1.500 Ft"), while "a 300 ft climb" is still allowed. [tests/test_currency.py](tests/test_currency.py) has 55 cases.
 
-**Borough fix (run 11):** "New York" as a destination published nothing. Wikivoyage's New York City page has only 4 listings, none with coordinates; the real listings live on borough district pages ("Manhattan/Midtown", "Brooklyn/Williamsburg"), not on "New York City/…" subpages, which were the only ones followed. When a city has no subpages of its own, [activities.py](tools/activities.py) `_districts` now reads the districts named in the page's `{{Regionlist}}`, neighbourhood pages first. New York now yields 131 sights and 71 food spots. "NYC" and "New York City" are also aliases for JFK.
+**Borough fix (run 11):** "New York" as a destination published nothing. Wikivoyage's New York City page has only 4 listings, none with coordinates; the real listings live on borough district pages ("Manhattan/Midtown", "Brooklyn/Williamsburg"), not on "New York City/…" subpages, which were the only ones followed. When a guide has fewer than 5 mappable sights and no subpages of its own, [activities.py](tools/activities.py) `find()` now follows the guide's links to other district subpages, in the order it lists them. New York now yields 131 sights from 9 pages. "New York", "NYC" and "New York City" map to JFK and the "New York City" guide. Eval case 15 covers it.
 
 **Fixes found by testing outside the eval:**
 - "San Jose, Costa Rica" resolved to San Jose, California; country and state qualifiers are now honoured.

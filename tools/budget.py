@@ -180,6 +180,18 @@ def _currency(pre: str | None, post: str | None, local: str) -> str | None:
     return local
 
 
+_FREE_RE = re.compile(r"\bfree\b|\bgratis\b|no charge")
+_GROUP_RE = re.compile(r"\b(child|children|kids?|infants?|bab(y|ies)|toddlers?|minors?|youths?|teens?|students?|seniors?|"
+                       r"pensioners?|under|ages?|aged|residents?|citizens?|members?|locals?|disabled|"
+                       r"mon|tue|wed|thu|fri|sat|sun|first|last|days?|evenings?|nights?|after|before)")
+
+
+def _free_for_some(t: str) -> bool:
+    """True if every "free" in the text is qualified ("kids under 12 free", "free on Sundays"): adults still pay."""
+    clauses = [c for c in re.split(r"[,;/()]|\band\b(?=\s*[a-z]+\s+free)", t) if _FREE_RE.search(c)]
+    return bool(clauses) and all(_GROUP_RE.search(c) for c in clauses)
+
+
 def parse_fee(text: str, country: str) -> dict:
     """Admission text like '€15, students €7.50', '$50 (pesos)', 'Rp 25.000' or 'Free' -> per-adult fee in USD
     (the first adult price), converted from the destination's own currency."""
@@ -207,7 +219,7 @@ def parse_fee(text: str, country: str) -> dict:
         cands.append((m, cur, bool(pre or post)))
     cands.sort(key=lambda c: not c[2])                       # explicit currency first (stable)
     explicit = bool(cands and cands[0][2])
-    if re.search(r"\bfree\b|\bgratis\b|no charge", t) and not explicit:
+    if re.search(r"\bfree\b|\bgratis\b|no charge", t) and not explicit and not (cands and _free_for_some(t)):
         return {"usd": 0.0, "basis": "free"}
     if not cands:
         return {"usd": None, "basis": "unknown"}

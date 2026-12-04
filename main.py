@@ -21,7 +21,11 @@ app = FastAPI(title="AllIn")
 _client = None
 
 ACCESS_CODE = os.environ.get("ACCESS_CODE", "")            # optional shared passcode for the public URL
-MAX_RUNS_PER_HOUR = int(os.environ.get("MAX_RUNS_PER_HOUR", "20"))
+MAX_RUNS_PER_HOUR = int(os.environ.get("MAX_RUNS_PER_HOUR", "20"))           # real-price runs, per client IP
+MAX_DEMO_RUNS_PER_HOUR = int(os.environ.get("MAX_DEMO_RUNS_PER_HOUR", "120"))  # demo prices / vibe, per client IP
+MAX_LIVE_RUNS_PER_HOUR = int(os.environ.get("MAX_LIVE_RUNS_PER_HOUR", "40"))   # real-price runs, all users
+_demo_runs: dict[str, deque] = defaultdict(deque)
+_live_runs: deque = deque()
 _runs: dict[str, deque] = defaultdict(deque)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 
@@ -36,16 +40,40 @@ def client():
     return _client
 
 
-def _check_access(request: Request, code: str):
-    if ACCESS_CODE and code != ACCESS_CODE:
-        raise HTTPException(401, "wrong access code")
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0]
-    q, now = _runs[ip], time.time()
+def _client_ip(request: Request) -> str:
+    """The address the platform's proxy saw. The FIRST X-Forwarded-For entry is whatever the client sent,
+    so it can't be trusted; the proxy appends the real address last (Railway also sets X-Real-IP)."""
+    real = request.headers.get("x-real-ip", "").strip()
+    if real:
+        return real
+    xff = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    return xff[-1] if xff else (request.client.host if request.client else "?")
+
+
+def _full(q: deque, limit: int, now: float) -> bool:
     while q and now - q[0] > 3600:
         q.popleft()
-    if len(q) >= MAX_RUNS_PER_HOUR:
-        raise HTTPException(429, "hourly limit reached; try again later")
-    q.append(now)
+    return len(q) >= limit
+
+
+def _check_access(request: Request, code: str, live: bool = False):
+    """Demo-price runs only cost model calls, so they get a much higher limit than real-price runs (SerpAPI)."""
+    if ACCESS_CODE and code != ACCESS_CODE:
+        raise HTTPException(401, "wrong access code")
+    ip, now = _client_ip(request), time.time()
+    if live:
+        if _full(_live_runs, MAX_LIVE_RUNS_PER_HOUR, now):
+            raise HTTPException(429, "Real-price searches are paused for this hour to protect the search quota. "
+                                     "Choose Demo prices (free) to keep planning.")
+        if _full(_runs[ip], MAX_RUNS_PER_HOUR, now):
+            raise HTTPException(429, "Hourly limit for real-price plans reached. Choose Demo prices (free) "
+                                     "to keep planning.")
+        _runs[ip].append(now)
+        _live_runs.append(now)
+    else:
+        if _full(_demo_runs[ip], MAX_DEMO_RUNS_PER_HOUR, now):
+            raise HTTPException(429, "hourly limit reached; try again later")
+        _demo_runs[ip].append(now)
 
 
 @app.exception_handler(Exception)
@@ -155,9 +183,17 @@ def _public(res: dict, plan_id: str) -> dict:
 @app.post("/api/plan")
 async def plan(body: TripIn, request: Request):
     trip = validate.trip(body.model_dump(by_alias=True))
-    _check_access(request, body.access_code)
     prices = "live" if body.prices == "live" and serp.live_available() else "demo"
+    _check_access(request, body.access_code, live=prices == "live")
     ctx = agent.RunContext(trip, prices=prices)
+    # load the destination guide first (free, cached): no sights = no plan, so stop before any paid search
+    try:
+        await run_in_threadpool(agent._ensure_guide, ctx)
+    except ValueError as e:
+        raise validate.InvalidTrip([f"Destination: {str(e).split(' Tell the traveler')[0].split(' Without a guide')[0]}"])
+    if not ctx.guide["activities"]:
+        raise validate.InvalidTrip([f"Destination: no sights with locations found in the Wikivoyage guide for "
+                                    f"{trip['destination']['city']}. Try a nearby larger city."])
     try:
         res = await run_in_threadpool(agent.run, client(), ctx)
     except openai.OpenAIError as e:
@@ -175,8 +211,8 @@ async def refine(plan_id: str, body: RefineIn, request: Request):
     state = db.load_plan(plan_id[:40])
     if not state:
         raise HTTPException(404, "plan not found")
-    _check_access(request, body.access_code)
     ctx = agent.from_state(state)
+    _check_access(request, body.access_code, live=ctx.prices == "live" and serp.live_available())
     if len(ctx.history) > 20:
         raise HTTPException(429, "this plan has had many changes; start a new plan")
     try:
