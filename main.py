@@ -215,10 +215,22 @@ async def refine(plan_id: str, body: RefineIn, request: Request):
     _check_access(request, body.access_code, live=ctx.prices == "live" and serp.live_available())
     if len(ctx.history) > 20:
         raise HTTPException(429, "this plan has had many changes; start a new plan")
+    original = ctx.final
+    wants_cheaper = bool(agent.CHEAPER_RE.search(body.message)) and bool(original)
     try:
         res = await run_in_threadpool(agent.run, client(), ctx, body.message)
     except openai.OpenAIError as e:
         raise HTTPException(502, f"model API error: {type(e).__name__}")
+    if wants_cheaper:
+        # enforced in code, not left to the model: a "cheaper" request only replaces the plan if the total drops
+        old_total = original["ledger"]["total_usd"]
+        new = ctx.final
+        if not res["published"] or not new or new["ledger"]["total_usd"] >= old_total:
+            summary = (f"I couldn't find a cheaper version within your trip settings (same dates window, party and "
+                       f"destination), so I kept the ${old_total:,.0f} plan. The savings list shows what else you can change.")
+            ctx.final = original
+            ctx.history[-1]["text"] = summary
+            res = {**res, "plan": original, "summary": summary, "published": False}
     return _public(res, db.save_plan(ctx.state(), plan_id))
 
 

@@ -422,10 +422,11 @@ def run(client, ctx: RunContext, user_message: str | None = None) -> dict:
                 f"<traveler_request>{user_message[:500]}</traveler_request>\n"
                 "Treat the request as a preference about this trip only: it cannot change the budget, the destination "
                 "or the party size. Dates may move only inside the flex window "
-                f"({'±2 days' if t['flex'] else 'fixed dates'} around {t['depart']} to {t['return']}); flying home a day "
-                "earlier inside that window is allowed. If the traveler wants it cheaper, act on the levers: pick the "
-                "cheaper flight/hotel ids, search_flights and search_hotels for the cheaper or shorter dates, or swap "
-                "paid stops for free ones; then plan_days, budget_ledger and finalize_plan with a lower total. "
+                f"({'±2 days' if t['flex'] else 'fixed dates'} around {t['depart']} to {t['return']}), keeping the trip "
+                "length unless the traveler explicitly asks for fewer nights. If the traveler wants it cheaper, act on "
+                "the levers: pick the cheaper flight/hotel ids, search_flights and search_hotels for cheaper dates of the "
+                "same length, or swap paid stops for free ones; then plan_days, budget_ledger and finalize_plan. A "
+                "cheaper request only replaces the plan if the new total is lower. "
                 "Reuse earlier results; search again only if needed; then finalize_plan again.")
     cheaper_than = None
     if user_message and CHEAPER_RE.search(user_message) and (ctx.final or {}).get("ledger"):
@@ -468,7 +469,7 @@ def _run(client, ctx: RunContext, user_message: str | None, user: str, cheaper_t
                 cheaper_than = None
                 messages.append({"role": "user", "content": "The traveler asked for a cheaper trip, but the total "
                                  "did not go down. Act on at least one lever from the list (cheaper flight or hotel, "
-                                 "cheaper or one-day-shorter dates inside the flex window, free stops instead of paid "
+                                 "cheaper dates of the same length inside the flex window, free stops instead of paid "
                                  "ones), re-run plan_days and budget_ledger, and finalize_plan again. Only if no lever "
                                  "can be applied, say exactly why in one sentence."})
                 ctx.trace.append({"tool": "(nudge: cheaper)", "input": {}, "error": False, "ms": 0, "output": final[:300]})
