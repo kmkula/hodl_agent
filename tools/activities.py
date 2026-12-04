@@ -70,7 +70,9 @@ def _split_params(body: str) -> list[str]:
 def clean(s: str) -> str:
     s = re.sub(r"<ref[^>]*>.*?</ref>|<ref[^>]*/>|<!--.*?-->", "", s or "", flags=re.S)
     # currency templates: {{EUR|15}} / {{€|15|...}} -> "EUR 15"
-    s = re.sub(r"\{\{\s*([A-Z]{3}|€|£|\$|¥)\s*\|\s*([\d.,]+)[^{}]*\}\}", r"\1 \2", s)
+    # (ISO codes go after the number, "15 EUR", which the fee parser reads as an explicit currency)
+    s = re.sub(r"\{\{\s*([A-Z]{3})\s*\|\s*([\d.,]+)[^{}]*\}\}", r"\2 \1", s)
+    s = re.sub(r"\{\{\s*(€|£|\$|¥)\s*\|\s*([\d.,]+)[^{}]*\}\}", r"\1\2", s)
     s = re.sub(r"\{\{[^{}]*\}\}", "", s)
     s = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", s)
     s = re.sub(r"\[https?://\S+\s+([^\]]*)\]", r"\1", s)
@@ -200,7 +202,7 @@ def _closest(titles: list[str], near: tuple[float, float], country: str, city: s
         g = _geo(text)
         if g is not None:
             d = geo.km(g, near)
-            key = (not named, d)
+            key = (d > 50, not named, d)    # a nearby guide beats a same-named one far away (state vs city)
             if d <= NEAR_KM and (best is None or key < best[0]):
                 best = (key, p["title"], text)
         elif named and cname and cname in p["title"].lower() and by_name is None:
@@ -244,6 +246,12 @@ def find(city: str, country: str, fallback_center: tuple[float, float], reg: lin
     m = GEO_RE.search(text)
     center = (float(m.group(1)), float(m.group(2))) if m else fallback_center
     districts = list(dict.fromkeys(d.split("#")[0] for d in re.findall(r"\[\[(" + re.escape(title) + r"/[^\]|#]+)", text)))
+    if len(districts) < 2 and sum(l["kind"] in ("see", "do") and l["lat"] is not None
+                                  for l in parse_listings(text, title)) < 5:
+        # huge cities keep their sights on borough district pages ("New York City" -> "Manhattan/Midtown"):
+        # follow the guide's links to other subpages, in the order the guide lists them
+        districts += [d for d in dict.fromkeys(x.split("#")[0].strip() for x in re.findall(r"\[\[([^\]|#:]+/[^\]|#]+)", text))
+                      if d not in districts]
     pages = [(title, text)] + _pages(districts[:MAX_DISTRICTS])
     items, seen = [], set()
     for ptitle, ptext in pages:
