@@ -255,7 +255,7 @@ button:disabled { opacity:.55; cursor:wait; }
 .daychips button.on { color:#fff; border-color:var(--c, #fff); background:rgba(10,14,22,.92); }
 .map-legend { position:absolute; z-index:500; bottom:12px; left:12px; font-size:11.5px; color:var(--ink-2); background:rgba(10,14,22,.78); border:1px solid var(--line); padding:6px 10px; border-radius:9px; backdrop-filter:blur(8px); }
 .leaflet-container { font-family:var(--sans); background:#0e131d; }
-.leaflet-tile-pane.inv { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
+.leaflet-tile-pane.inv { filter:invert(1) hue-rotate(200deg) brightness(.78) contrast(.88) saturate(.35); }
 .leaflet-control-attribution { background:rgba(10,14,22,.75) !important; color:var(--ink-3) !important; font-size:10px; }
 .leaflet-control-attribution a { color:var(--ink-2) !important; font-weight:500; }
 .leaflet-bar a { background:#141a27 !important; color:var(--ink) !important; border-color:var(--line) !important; }
@@ -872,12 +872,10 @@ function initMap(p) {
   const el = $("#map"); if (!el || !L_) return;
   MAP = L_.map(el, { zoomControl: false, scrollWheelZoom: false, attributionControl: true });
   L_.control.zoom({ position: "bottomright" }).addTo(MAP);
-  let errs = 0, swapped = false;
-  const dark = L_.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' }).addTo(MAP);
-  dark.on("tileerror", () => { if (++errs < 4 || swapped) return; swapped = true; MAP.removeLayer(dark);   // fall back to the standard OSM tiles, darkened
-    MAP.getPane("tilePane").classList.add("inv");
-    L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(MAP); });
+  // standard OpenStreetMap tiles (no key needed), darkened in CSS to match the theme
+  MAP.getPane("tilePane").classList.add("inv");
+  L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(MAP);
   const hotel = p.hotel.lat != null ? [p.hotel.lat, p.hotel.lon] : null;
   const pin = (html, cls, c) => L_.divIcon({ className: "", html: `<div class="pin ${cls}" style="--c:${c}">${html}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
   const layers = [], all = [];
