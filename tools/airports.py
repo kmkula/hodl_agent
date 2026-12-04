@@ -50,7 +50,10 @@ CITY_FIX = {"CDG": "Paris", "ORY": "Paris", "ATH": "Athens", "VCE": "Venice", "M
 ALIAS = {"kyoto": ("KIX", "Kyoto"), "nara": ("KIX", "Nara"), "amalfi coast": ("NAP", "Amalfi Coast"),
          "tulum": ("CUN", "Tulum"), "playa del carmen": ("CUN", "Playa del Carmen"), "siena": ("FLR", "Siena"),
          "sintra": ("LIS", "Sintra"), "cinque terre": ("GOA", "Cinque Terre"), "sedona": ("PHX", "Sedona"),
-         "hoi an": ("DAD", "Hoi An"), "bruges": ("BRU", "Bruges"), "kotor": ("TIV", "Kotor"), "jaipur": ("JAI", "Jaipur")}
+         "hoi an": ("DAD", "Hoi An"), "bruges": ("BRU", "Bruges"), "kotor": ("TIV", "Kotor"), "jaipur": ("JAI", "Jaipur"),
+         # Wikivoyage's "New York" is a disambiguation page (state vs city); the city guide is "New York City"
+         "new york": ("JFK", "New York City"), "new york city": ("JFK", "New York City"),
+         "nyc": ("JFK", "New York City")}
 
 
 def _norm(s: str) -> str:
